@@ -68,9 +68,11 @@ struct ModuleEditorView: View {
                 .disabled(draft.source.isEmpty)
                 .accessibilityIdentifier("module.validate")
             } header: {
-                Text(verbatim: "Surge · .sgmodule")
+                Text(verbatim: "Surge · Loon · Quantumult X · Stash")
             } footer: {
-                Text("Supports [Rule], [MITM] and [Header Rewrite]. Scripts and unsupported sections are rejected.")
+                Text(
+                    "Supports Surge, Loon, Quantumult X and Stash modules ([Rule], [MITM], [Header Rewrite], [URL Rewrite], [Body Rewrite], [Map Local]). Scripts are not executed."
+                )
             }
             if let preview {
                 if !preview.description.isEmpty { Text(verbatim: preview.description).foregroundStyle(.secondary) }

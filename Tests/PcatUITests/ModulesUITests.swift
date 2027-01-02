@@ -295,22 +295,6 @@ final class ModulesUITests: XCTestCase {
                 "script execution is unavailable"
             ),
             (
-                "URL Rewrite section",
-                """
-                [URL Rewrite]
-                ^https://example\\.test/old https://example.test/new 302
-                """,
-                "unsupported Surge section [URL Rewrite]"
-            ),
-            (
-                "Body Rewrite section",
-                """
-                [Body Rewrite]
-                http-response ^https://example\\.test old new
-                """,
-                "unsupported Surge section [Body Rewrite]"
-            ),
-            (
                 "Panel section",
                 """
                 [Panel]
@@ -328,7 +312,7 @@ final class ModulesUITests: XCTestCase {
                 "targets another platform"
             ),
             (
-                "Legacy Stash format",
+                "Tiles-only Stash format",
                 """
                 arguments:
                   shelf: default
@@ -336,23 +320,7 @@ final class ModulesUITests: XCTestCase {
                   - name: reading
                     title: Reading
                 """,
-                "expected section header"
-            ),
-            (
-                "Legacy Quantumult X format",
-                """
-                hostname = reader.test
-                (?<=view=)small(?=&) url 307 large
-                """,
-                "expected section header"
-            ),
-            (
-                "Legacy Loon format",
-                """
-                [Rewrite]
-                ^https://loon.example.test reject
-                """,
-                "unsupported Surge section [Rewrite]"
+                "No active Surge rules"
             ),
             (
                 "Legacy MITM YAML format",

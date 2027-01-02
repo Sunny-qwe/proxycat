@@ -2,7 +2,6 @@
 //! the C boundary. The caller is responsible for asking for system trust.
 use anyhow::{ensure, Context, Result};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
-use meow_http::{Authority, PolicyBuilder};
 use serde::Deserialize;
 use serde_json::Value;
 use std::{
@@ -70,7 +69,7 @@ struct Archive {
     ca_p12: Zeroizing<String>,
     ca_passphrase: Zeroizing<String>,
 }
-pub fn authority(root: &Path) -> Result<Arc<Authority>> {
+pub fn credentials(root: &Path) -> Result<(Zeroizing<Vec<u8>>, Zeroizing<String>)> {
     let path = location(root)?;
     let (mut file, meta) = crate::open_regular_file(&path, 8 << 20, "Invalid local identity")?;
     ensure!(
@@ -83,13 +82,19 @@ pub fn authority(root: &Path) -> Result<Arc<Authority>> {
     let id: Credentials =
         serde_json::from_slice(&bytes).map_err(|_| anyhow::anyhow!("Invalid local identity"))?;
     let archive = Zeroizing::new(STANDARD.decode(id.mitm.ca_p12.as_bytes())?);
-    Ok(Arc::new(Authority::import(
+    Ok((archive, id.mitm.ca_passphrase))
+}
+
+pub fn mitm_authority(root: &Path) -> Result<Arc<crate::surge::mitm::MitmAuthority>> {
+    let (archive, passphrase) = credentials(root)?;
+    Ok(Arc::new(crate::surge::mitm::MitmAuthority::import(
         &archive,
-        &id.mitm.ca_passphrase,
+        &passphrase,
         None,
     )?))
 }
-pub fn fingerprint(ca: &Authority) -> Result<String> {
+
+pub fn mitm_fingerprint(ca: &crate::surge::mitm::MitmAuthority) -> Result<String> {
     Ok(meow_config::sha256_bytes(&ca.certificate().to_der()?)
         .map(|b| format!("{b:02x}"))
         .concat())
@@ -101,21 +106,19 @@ const PROBE: &str = "verify.proxycat.test";
 // bounded in-memory streams. The upstream side is closed without sending
 // HTTP data. No network, file export or changes to the trust store.
 pub fn probe(root: &Path) -> Result<String> {
-    let ca = authority(root)?;
-    let module = meow_module::parse(
-        &format!("[MITM]\nhostname = {PROBE}"),
-        &Default::default(),
-        std::env::consts::OS,
-    )?;
-    let mut b = PolicyBuilder::default();
-    b.extend(&module.https)?;
+    let ca = mitm_authority(root)?;
+    let mut b = crate::surge::mitm::MitmPolicyBuilder::default();
+    b.add_host_assignment(PROBE)?;
     let policy = b.build(ca.clone())?.context("No HTTPS policy")?;
-    crate::runtime().block_on(probe_chain(policy, ca))
+    let cert_der = ca.certificate().to_der()?;
+    let cert_pem = ca.certificate().to_pem()?;
+    crate::runtime().block_on(probe_chain(policy, cert_der, cert_pem))
 }
 
 async fn probe_chain(
     policy: Arc<dyn meow_common::conn::HttpsHandler>,
-    ca: Arc<Authority>,
+    ca_der: Vec<u8>,
+    ca_pem: Vec<u8>,
 ) -> Result<String> {
     use meow_transport::tls::{ConnectTypedError, TlsConfig, TlsLayer};
     use std::{
@@ -158,7 +161,7 @@ async fn probe_chain(
 
     let (mut server, client) = tokio::io::duplex(16384);
     let mut config = TlsConfig::new(PROBE);
-    config.additional_roots.push(ca.certificate().to_der()?);
+    config.additional_roots.push(ca_der);
     let layer = TlsLayer::new(&config)?;
     let result = tokio::time::timeout(Duration::from_secs(3), async {
         tokio::select! {
@@ -175,7 +178,7 @@ async fn probe_chain(
         .peer_certificate()
         .context("Missing probe leaf")?
         .to_pem()?;
-    pem.extend(ca.certificate().to_pem()?);
+    pem.extend(ca_pem);
     Ok(String::from_utf8(pem)?)
 }
 

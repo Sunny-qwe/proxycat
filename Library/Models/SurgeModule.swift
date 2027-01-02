@@ -84,10 +84,37 @@ public struct SurgeModule: Identifiable, Codable, Equatable, Sendable {
 }
 
 public struct SurgeReview: Decodable, Sendable {
+    public let format: String
     public let name, description: String
     public let arguments: [String: String]
-    public let hosts, headers, rules: [String]
+    public let hosts, headers, urlRewrites, bodyRewrites, mapLocals, skipVerifyHosts, rules, warnings: [String]
     public let needsHTTPS: Bool
+
+    public var hasHTTPSRewrites: Bool {
+        !headers.isEmpty || !urlRewrites.isEmpty || !bodyRewrites.isEmpty || !mapLocals.isEmpty
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case format, name, description, arguments, hosts, headers, urlRewrites, bodyRewrites, mapLocals
+        case skipVerifyHosts, rules, warnings, needsHTTPS
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        format = try container.decodeIfPresent(String.self, forKey: .format) ?? "surge"
+        name = try container.decode(String.self, forKey: .name)
+        description = try container.decode(String.self, forKey: .description)
+        arguments = try container.decode([String: String].self, forKey: .arguments)
+        hosts = try container.decode([String].self, forKey: .hosts)
+        headers = try container.decode([String].self, forKey: .headers)
+        urlRewrites = try container.decodeIfPresent([String].self, forKey: .urlRewrites) ?? []
+        bodyRewrites = try container.decodeIfPresent([String].self, forKey: .bodyRewrites) ?? []
+        mapLocals = try container.decodeIfPresent([String].self, forKey: .mapLocals) ?? []
+        skipVerifyHosts = try container.decodeIfPresent([String].self, forKey: .skipVerifyHosts) ?? []
+        rules = try container.decode([String].self, forKey: .rules)
+        warnings = try container.decodeIfPresent([String].self, forKey: .warnings) ?? []
+        needsHTTPS = try container.decode(Bool.self, forKey: .needsHTTPS)
+    }
 }
 
 enum ModuleStoreError: LocalizedError, Equatable {

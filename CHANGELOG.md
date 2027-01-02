@@ -8,6 +8,7 @@ ProxyCat 的所有重要变更都记录在本文件。格式参考 [Keep a Chang
 
 ### 新增
 
+- 参考 FlClash / Concord 模块解析与 MITM 管线，在保留 meow-rs Rust 内核的前提下扩展「配置 → 模块」与 HTTPS 改写兼容范围：支持 Surge（`.sgmodule`）、Loon（`.plugin`/`.lpx`，含 `[Argument]` 与新旧 `[Rewrite]` 语法）、Quantumult X（`.conf`/`.snippet` 及双用途 `.js` 头部注释）和 Stash（`.stoverride` YAML）四种模块格式；补齐 `[URL Rewrite]`（`reject`/`reject-200`/`reject-img`/`reject-dict`/`reject-array`/`302`/`307`/`header`）、`[Header Rewrite]`（含 `header-replace-regex` 与 QX 整头改写）、`[Body Rewrite]`（正则替换、JSON 路径增删改与基础 jq 表达式）、`[Map Local]`（内联文本/JSON/Base64/TinyGIF）、按模块主机范围隔离的 `skip-server-cert-verify`、`hostname-disabled` 与 RSA-2048 叶子证书兼容，并在存在可用规则时对未支持的 `[Panel]`/`[Script]` 段以告警跳过而非整份拒收。
 - iOS 仪表盘和 macOS 侧栏新增「网络诊断中心」。可指定网站检查网络路径、系统和内核 DNS、HTTPS 状态与各阶段耗时，选测代理组或直连，并分享不含地址和配置名称的报告。DNS 工具箱支持多种记录、TTL、IP 映射反查和清理缓存。
 - 「规则匹配测试」支持加载本机 GeoSite、GeoIP、ASN 数据和已缓存的规则集进行离线推演，可模拟目标 IP、嗅探域名、源 IP、端口、进程、UID 与入站等连接信息，并可选按需发起 DNS 解析后逐个地址复测 IP 规则。结果展示完整匹配轨迹与逐条跳过原因，支持按行跳转到 YAML 编辑器高亮定位，或带离线预览直接修改单条规则策略；保存配置或更新订阅后会自动离线重跑已保存用例，并记录修改前后的匹配结果对比。「配置体检」按行提示重复或被遮挡的规则、引用问题和应用接管的字段，不会切换配置。
 - 「网络事件时间线」按时间、类别和异常筛选最近 500 条本机记录，汇总过去 24 小时观察到的网络中断和恢复。记录不含网络名、节点名和原始日志。

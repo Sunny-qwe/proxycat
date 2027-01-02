@@ -1,14 +1,19 @@
-//! A catalog only orders original Surge sources and records device-local
+//! A catalog only orders original module sources and records device-local
 //! grants. No translated rule or generated signing identity is serialized.
+
+pub(crate) mod mitm;
+mod parser;
+mod parser_stash;
+mod types;
+
 #[cfg(test)]
 mod tests;
 
 use crate::identity;
 use anyhow::{bail, ensure, Context, Result};
 use meow_common::{conn::HttpsPolicy, Rule};
-use meow_http::PolicyBuilder;
-use meow_module::{HttpsSection, Module};
-use serde::{Deserialize, Serialize};
+use mitm::MitmPolicyBuilder;
+use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -16,6 +21,7 @@ use std::{
     path::Path,
     sync::Arc,
 };
+use types::{HostDirective, HostListOp, ParsedModule, Review};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -37,22 +43,10 @@ struct Record {
     ca_fingerprint: String,
 }
 
-#[derive(Default, Serialize)]
-struct Review {
-    name: String,
-    description: String,
-    arguments: BTreeMap<String, String>,
-    hosts: Vec<String>,
-    headers: Vec<String>,
-    rules: Vec<String>,
-    #[serde(rename = "needsHTTPS")]
-    needs_https: bool,
-}
-
 #[derive(Default)]
 struct Candidate {
     review: Review,
-    policy: PolicyBuilder,
+    policy: MitmPolicyBuilder,
     fingerprint: Option<String>,
     expanded: usize,
     origins: Vec<(String, usize)>,
@@ -65,98 +59,32 @@ pub(crate) struct ParsedRuleLine {
     pub rule: Box<dyn Rule>,
 }
 
-fn parse(source: &str, values: &BTreeMap<String, String>) -> Result<Module> {
-    ensure!(
-        !source.is_empty() && source.len() <= 2 << 20,
-        "Expected a Surge module up to 2 MiB"
-    );
-    let m = meow_module::parse(source, values, std::env::consts::OS)?;
-    ensure!(!m.platform_mismatch, "This module targets another platform");
-    if let Some((line, name)) = m.ignored_sections.first() {
-        bail!("Line {line}: unsupported Surge section [{name}]");
-    }
-    if let Some(script) = m.scripts.first() {
-        bail!(
-            "Line {}: script execution is unavailable in this build",
-            script.line
-        );
-    }
-    // The native parser only reports directives under Script. An empty
-    // or platform-filtered script section must not be advertised as supported.
-    ensure!(
-        !source.trim_start_matches('\u{feff}').lines().any(|line| {
-            line.trim()
-                .strip_prefix('[')
-                .and_then(|s| s.strip_suffix(']'))
-                .is_some_and(|s| s.trim().eq_ignore_ascii_case("script"))
-        }),
-        "Script sections are unavailable in this build"
-    );
-    ensure!(
-        !m.rules.is_empty() || !m.https.is_empty(),
-        "No active Surge rules"
-    );
-    Ok(m)
+fn parse(source: &str, values: &BTreeMap<String, String>) -> Result<ParsedModule> {
+    parser::parse(source, values, std::env::consts::OS)
 }
 
 impl Review {
-    // The native parser validates and expands every declaration, but its
-    // metadata map retains only the last value per key. For the editor, read
-    // the defaults from the already validated preamble, never the body.
-    fn describe_arguments(&mut self, source: &str) {
-        for line in source.trim_start_matches('\u{feff}').lines().map(str::trim) {
-            if line.starts_with('[') {
-                break;
-            }
-            let Some((key, value)) = line.strip_prefix("#!").and_then(|s| s.split_once('=')) else {
-                continue;
-            };
-            if key.trim().eq_ignore_ascii_case("arguments") {
-                for item in value.split(',') {
-                    let (name, default) = item.split_once(':').unwrap_or((item, ""));
-                    self.arguments
-                        .insert(name.trim().into(), default.trim().into());
-                }
-            }
-        }
-    }
-
-    // For display only. PolicyBuilder has already validated the directives
-    // and remains solely responsible for matching and HTTPS processing.
-    fn describe_hosts(&mut self, assignment: &str) {
-        let value = assignment
-            .split_once('=')
-            .map_or("", |(_, value)| value.trim());
-        let (items, insert) = if let Some(list) = value.strip_prefix("%INSERT%") {
-            (list, true)
-        } else if let Some(list) = value.strip_prefix("%APPEND%") {
-            (list, false)
-        } else {
+    fn apply_hosts(&mut self, directive: &HostDirective) {
+        if directive.op == HostListOp::Replace {
             self.hosts.clear();
-            (value, false)
-        };
+        }
         let start = self.hosts.len();
-        self.hosts.extend(
-            items
-                .split(',')
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(str::to_owned),
-        );
-        if insert {
+        self.hosts.extend(directive.items.iter().cloned());
+        if directive.op == HostListOp::Insert {
             self.hosts.rotate_left(start);
         }
     }
 }
 
 impl Candidate {
-    fn add(&mut self, module: Module, record: Option<&Record>) -> Result<()> {
+    fn add(&mut self, module: ParsedModule, record: Option<&Record>) -> Result<()> {
+        let has_https = module.has_https();
         if let Some(r) = record {
             ensure!(
                 module.rules.is_empty() || r.allow_policy,
                 "Routing permission required"
             );
-            if !module.https.is_empty() {
+            if has_https {
                 ensure!(r.allow_https, "HTTPS permission required");
                 if let Some(previous) = &self.fingerprint {
                     ensure!(
@@ -167,41 +95,58 @@ impl Candidate {
                 self.fingerprint = Some(r.ca_fingerprint.clone());
             }
         }
-        self.policy.extend(&module.https)?;
-        let review = &mut self.review;
         if record.is_none() {
-            review.name = module.metadata.get("name").cloned().unwrap_or_default();
-            review.description = module.metadata.get("desc").cloned().unwrap_or_default();
+            self.review.format = module.format;
+            self.review.name = module.name;
+            self.review.description = module.description;
+            self.review.arguments = module.arguments;
         }
-        for line in module.https {
-            self.expanded += line.value.len();
-            review.needs_https = true;
-            match line.section {
-                HttpsSection::Mitm => review.describe_hosts(&line.value),
-                HttpsSection::HeaderRewrite => {
-                    // PolicyBuilder compiles the final set on build(). Also
-                    // reject malformed expressions when previewing without a CA.
-                    let mut tokens = line.value.split_whitespace();
-                    let url = match tokens.next() {
-                        Some("http-request" | "http-response") => tokens.next(),
-                        v => v,
-                    };
-                    regex::RegexBuilder::new(url.context("Missing header URL")?)
-                        .size_limit(2 << 20)
-                        .build()
-                        .map_err(|_| anyhow::anyhow!("Line {}: invalid URL pattern", line.line))?;
-                    review.headers.push(line.value)
-                }
+        for directive in &module.hosts {
+            let skip_added = self.policy.add_hosts(directive, module.skip_verify)?;
+            self.review.skip_verify_hosts.extend(skip_added);
+            self.review.apply_hosts(directive);
+            self.review.needs_https = true;
+            for item in &directive.items {
+                self.expanded += item.len();
             }
+        }
+        for rule in module.headers {
+            self.expanded += rule.display.len();
+            self.review.needs_https = true;
+            self.review.headers.push(rule.display.clone());
+            self.policy.add_header(rule)?;
+        }
+        for rule in module.url_rewrites {
+            self.expanded += rule.display.len();
+            self.review.needs_https = true;
+            self.review.url_rewrites.push(rule.display.clone());
+            self.policy.add_url_rewrite(rule)?;
+        }
+        for rule in module.body_rewrites {
+            self.expanded += rule.display.len();
+            self.review.needs_https = true;
+            self.review.body_rewrites.push(rule.display.clone());
+            self.policy.add_body_rewrite(rule)?;
+        }
+        for rule in module.map_locals {
+            self.expanded += rule.display.len();
+            self.review.needs_https = true;
+            self.review.map_locals.push(rule.display.clone());
+            self.policy.add_map_local(rule)?;
         }
         for line in module.rules {
             self.expanded += line.translated.len();
             self.origins
                 .push((record.map(|r| r.id.clone()).unwrap_or_default(), line.line));
-            review.rules.push(line.translated);
+            self.review.rules.push(line.translated);
+        }
+        for warning in module.warnings {
+            if !self.review.warnings.contains(&warning) {
+                self.review.warnings.push(warning);
+            }
         }
         ensure!(
-            self.expanded <= 8 << 20 && review.rules.len() <= 4096,
+            self.expanded <= 8 << 20 && self.review.rules.len() <= 4096,
             "Combined Surge policy is too large"
         );
         Ok(())
@@ -351,9 +296,9 @@ pub fn apply(
             verified_grant == Some(required.as_str()),
             "HTTPS approval changed. Verify the local certificate again."
         );
-        let ca = identity::authority(root)?;
+        let ca = identity::mitm_authority(root)?;
         ensure!(
-            expected == identity::fingerprint(&ca)?,
+            expected == identity::mitm_fingerprint(&ca)?,
             "Review the local certificate before enabling HTTPS"
         );
         c.policy.build(ca)?
@@ -396,13 +341,16 @@ pub fn dispatch(op: &str, args: &Value, root: &Path) -> Result<Value> {
             let mut c = Candidate::default();
             c.add(parse(source, &values)?, None)?;
             c.prefix()?;
-            c.review.describe_arguments(source);
             ensure!(
                 !c.review.rules.is_empty()
                     || !c.review.headers.is_empty()
-                    || !c.review.hosts.is_empty(),
+                    || !c.review.hosts.is_empty()
+                    || !c.review.url_rewrites.is_empty()
+                    || !c.review.body_rewrites.is_empty()
+                    || !c.review.map_locals.is_empty(),
                 "No active Surge rules"
             );
+            let _ = c.policy.compile()?;
             Ok(serde_json::to_value(c.review)?)
         }
         "surge.review" => {
@@ -430,8 +378,12 @@ pub fn dispatch(op: &str, args: &Value, root: &Path) -> Result<Value> {
                     );
                 }
             }
-            if c.review.needs_https && root.join("Private/identity.json").exists() {
-                c.policy.build(identity::authority(root)?)?;
+            if c.review.needs_https {
+                if root.join("Private/identity.json").exists() {
+                    c.policy.build(identity::mitm_authority(root)?)?;
+                } else {
+                    let _ = c.policy.compile()?;
+                }
             }
             Ok(serde_json::to_value(c.review)?)
         }

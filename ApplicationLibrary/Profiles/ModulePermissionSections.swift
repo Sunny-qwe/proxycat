@@ -14,6 +14,15 @@ struct ModulePermissionSections: View {
                 Text("The first matching hostname wins. A leading minus excludes a host. The default port is 443.")
             }
         }
+        if !review.skipVerifyHosts.isEmpty {
+            Section {
+                lines(review.skipVerifyHosts)
+            } header: {
+                Text("Skip Server Cert Verify")
+            } footer: {
+                Text("Upstream TLS certificate verification is skipped only for these hostnames.")
+            }
+        }
         if !review.headers.isEmpty {
             Section {
                 lines(review.headers)
@@ -23,11 +32,39 @@ struct ModulePermissionSections: View {
                 Text("Header rules can affect every hostname selected by the combined HTTPS policy.")
             }
         }
+        if !review.urlRewrites.isEmpty {
+            Section {
+                lines(review.urlRewrites)
+            } header: {
+                Text(verbatim: "[URL Rewrite]")
+            }
+        }
+        if !review.bodyRewrites.isEmpty {
+            Section {
+                lines(review.bodyRewrites)
+            } header: {
+                Text(verbatim: "[Body Rewrite]")
+            }
+        }
+        if !review.mapLocals.isEmpty {
+            Section {
+                lines(review.mapLocals)
+            } header: {
+                Text(verbatim: "[Map Local]")
+            }
+        }
         if !review.rules.isEmpty {
             Section {
                 lines(review.rules)
             } header: {
                 Text(verbatim: "[Rule]")
+            }
+        }
+        if !review.warnings.isEmpty {
+            Section("Warnings") {
+                ForEach(review.warnings.indices, id: \.self) { index in
+                    Text(verbatim: review.warnings[index]).font(.caption).foregroundStyle(.orange)
+                }
             }
         }
     }
@@ -109,7 +146,7 @@ struct ModuleReviewSheet: View {
                             Text(
                                 "No effective HTTPS hostnames. Header rules need a hostname from another enabled module."
                             )
-                        } else if scope.review.needsHTTPS && scope.review.headers.isEmpty {
+                        } else if scope.review.needsHTTPS && !scope.review.hasHTTPSRewrites {
                             Text(
                                 "Hostnames alone allow HTTPS inspection and manual capture. No header changes are configured."
                             )

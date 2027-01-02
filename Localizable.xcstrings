@@ -378,35 +378,6 @@
         }
       }
     },
-    "Supports [Rule], [MITM] and [Header Rewrite]. Scripts and unsupported sections are rejected." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "支持 [Rule]、[MITM] 和 [Header Rewrite]。含脚本或不受支持的段时会拒绝导入。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "[Rule]、[MITM]、[Header Rewrite] に対応しています。スクリプトや未対応のセクションがある場合は読み込めません。"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Поддерживаются [Rule], [MITM] и [Header Rewrite]. Скрипты и неизвестные разделы отклоняются."
-          }
-        },
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "يدعم ‎[Rule]‎ و‎[MITM]‎ و‎[Header Rewrite]‎. تُرفض البرامج النصية والأقسام غير المدعومة."
-          }
-        }
-      }
-    },
     "Surge Module" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -24218,6 +24189,93 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "可以添加以下规则让推送服务也走代理："
+          }
+        }
+      }
+    },
+    "Supports Surge, Loon, Quantumult X and Stash modules ([Rule], [MITM], [Header Rewrite], [URL Rewrite], [Body Rewrite], [Map Local]). Scripts are not executed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "支持 Surge、Loon、Quantumult X 和 Stash 模块（[Rule]、[MITM]、[Header Rewrite]、[URL Rewrite]、[Body Rewrite]、[Map Local]）。不执行脚本。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Surge、Loon、Quantumult X、Stash モジュール（[Rule]、[MITM]、[Header Rewrite]、[URL Rewrite]、[Body Rewrite]、[Map Local]）に対応しています。スクリプトは実行されません。"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поддерживаются модули Surge, Loon, Quantumult X и Stash ([Rule], [MITM], [Header Rewrite], [URL Rewrite], [Body Rewrite], [Map Local]). Скрипты не выполняются."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يدعم وحدات Surge وLoon وQuantumult X وStash (‎[Rule]‎ و‎[MITM]‎ و‎[Header Rewrite]‎ و‎[URL Rewrite]‎ و‎[Body Rewrite]‎ و‎[Map Local]‎). لا تُنفَّذ البرامج النصية."
+          }
+        }
+      }
+    },
+    "Skip Server Cert Verify" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳过服务端证书校验"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバー証明書の検証をスキップ"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пропускать проверку сертификата сервера"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تخطي التحقق من شهادة الخادم"
+          }
+        }
+      }
+    },
+    "Upstream TLS certificate verification is skipped only for these hostnames." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅对以上主机名跳过上游 TLS 证书校验。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上流 TLS 証明書の検証はこれらのホスト名に対してのみスキップされます。"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка сертификата TLS вышестоящего сервера пропускается только для этих хостов."
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يُتخطّى التحقق من شهادة TLS للخادم المنبع لأسماء المضيفين هذه فقط."
           }
         }
       }

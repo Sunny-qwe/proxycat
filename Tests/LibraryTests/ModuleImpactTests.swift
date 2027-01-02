@@ -40,9 +40,8 @@ struct ModuleImpactTests {
 
     @Test(arguments: [
         "mitm: {enable: true}", "[Rule]", "[MITM]\nhostname = %APPEND%",
-        "[Rule]\nDOMAIN,ok.test,DIRECT\n[URL Rewrite]\n^https://example.test/ - reject",
-        "[MITM]\nhostname = api.example.test\nskip-server-cert-verify = true",
         "[Script]\ntask = type=cron, script-path=local.js",
+        "[Panel]\nDemo = title=Panel demo, content=Sample",
         "#!system=linux\n[Rule]\nDOMAIN,example.test,DIRECT",
         "[Header Rewrite]\nhttp-request . header-add Host test",
         "[Header Rewrite]\nhttp-request [ header-del X-Test"
@@ -53,6 +52,74 @@ struct ModuleImpactTests {
         #expect(throws: Error.self) { try store.preview(draft) }
         await #expect(throws: Error.self) { try await store.save(draft) }
         #expect(store.modules.isEmpty)
+    }
+
+    @Test func supportsMultiFormatModulesAndExtendedMitmDirectives() throws {
+        var surge = SurgeModule()
+        surge.source = """
+        #!name=Extended
+        [MITM]
+        hostname = api.example.test
+        skip-server-cert-verify = true
+        [URL Rewrite]
+        ^https://api\\.example\\.test/ad - reject-dict
+        [Body Rewrite]
+        http-response ^https://api\\.example\\.test/feed "ad":true "ad":false
+        [Map Local]
+        ^https://api\\.example\\.test/ping data-type=json data="{\\"ok\\":true}" status-code=200
+        """
+        let surgeInfo = try store.preview(surge)
+        #expect(surgeInfo.format == "surge")
+        #expect(surgeInfo.needsHTTPS)
+        #expect(surgeInfo.skipVerifyHosts == ["api.example.test"])
+        #expect(surgeInfo.urlRewrites.count == 1)
+        #expect(surgeInfo.bodyRewrites.count == 1)
+        #expect(surgeInfo.mapLocals.count == 1)
+
+        var loon = SurgeModule()
+        loon.source = """
+        #!name=LoonDemo
+        [Argument]
+        host = input, ad.loon.test
+        [MITM]
+        hostname = {host}
+        [Rewrite]
+        ^https://{host}/banner reject-img
+        """
+        let loonInfo = try store.preview(loon)
+        #expect(loonInfo.format == "loon")
+        #expect(loonInfo.hosts == ["ad.loon.test"])
+        #expect(loonInfo.urlRewrites.count == 1)
+
+        var qx = SurgeModule()
+        qx.source = """
+        hostname = reader.test
+        ^https://reader\\.test/old url 307 https://reader.test/new
+        host, tracker.reader.test, REJECT
+        """
+        let qxInfo = try store.preview(qx)
+        #expect(qxInfo.format == "quantumult-x")
+        #expect(qxInfo.hosts == ["reader.test"])
+        #expect(qxInfo.urlRewrites.count == 1)
+        #expect(qxInfo.rules == ["DOMAIN,tracker.reader.test,REJECT"])
+
+        var stash = SurgeModule()
+        stash.source = """
+        name: StashDemo
+        http:
+          mitm:
+            - api.stash.test
+          url-rewrite:
+            - ^https://api\\.stash\\.test/ad - reject-dict
+        rules:
+          - DOMAIN,api.stash.test,DIRECT
+        """
+        let stashInfo = try store.preview(stash)
+        #expect(stashInfo.format == "stash")
+        #expect(stashInfo.name == "StashDemo")
+        #expect(stashInfo.hosts == ["api.stash.test"])
+        #expect(stashInfo.urlRewrites.count == 1)
+        #expect(stashInfo.rules == ["DOMAIN,api.stash.test,DIRECT"])
     }
 
     @Test func rulesFollowEffectiveScopeAndTargetValidation() throws {
