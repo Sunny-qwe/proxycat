@@ -24,14 +24,15 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - run: python3 build.py release verify-tag "$GITHUB_REF_NAME" --commit "$GITHUB_SHA"
-
-  checks:
-    needs: verify
-    uses: ./.github/workflows/ci.yml
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.10'
+      - name: Test build scripts
+        run: python3 build.py test python
 
   package:
-    name: Build unsigned IPA and macOS preview DMG
-    needs: checks
+    name: Verify Rust core and build unsigned IPA and macOS preview DMG
+    needs: verify
     runs-on: macos-26
     timeout-minutes: 90
     outputs:
@@ -45,6 +46,10 @@ jobs:
       - uses: ./.github/actions/prepare-apple
         with:
           target: release
+      - name: Check the Rust wrapper and run its locked tests
+        run: |
+          python3 build.py lint rust
+          python3 build.py test rust
       - name: Package both apps from the same revision and resources
         run: python3 build.py release package --output "$RUNNER_TEMP/packages"
       - name: Stage the verified pair
