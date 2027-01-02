@@ -6,6 +6,8 @@ ProxyCat 的所有重要变更都记录在本文件。格式参考 [Keep a Chang
 
 ## [未发布]
 
+## [0.2.0] - 2027-01-02
+
 ### 新增
 
 - 参考 FlClash / Concord 模块解析与 MITM 管线，在保留 meow-rs Rust 内核的前提下扩展「配置 → 模块」与 HTTPS 改写兼容范围：支持 Surge（`.sgmodule`）、Loon（`.plugin`/`.lpx`，含 `[Argument]` 与新旧 `[Rewrite]` 语法）、Quantumult X（`.conf`/`.snippet` 及双用途 `.js` 头部注释）和 Stash（`.stoverride` YAML）四种模块格式；补齐 `[URL Rewrite]`（`reject`/`reject-200`/`reject-img`/`reject-dict`/`reject-array`/`302`/`307`/`header`）、`[Header Rewrite]`（含 `header-replace-regex` 与 QX 整头改写）、`[Body Rewrite]`（正则替换、JSON 路径增删改与基础 jq 表达式）、`[Map Local]`（内联文本/JSON/Base64/TinyGIF）、按模块主机范围隔离的 `skip-server-cert-verify`、`hostname-disabled` 与 RSA-2048 叶子证书兼容，并在存在可用规则时对未支持的 `[Panel]`/`[Script]` 段以告警跳过而非整份拒收。
